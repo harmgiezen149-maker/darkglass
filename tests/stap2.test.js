@@ -67,6 +67,8 @@ test('sync: inventaris → secties → vergelijk → toepassen (nep-Claude)', as
   var auth = require('../api/_lib/auth');
   var cookie = 'dg_admin=' + encodeURIComponent(auth._teken('admin', Math.floor(Date.now() / 1000) + 600));
   var handler = require('../api/blocks-sync');
+  // uitgaan van de oude startlijst (zonder de blokken uit nieuwere KosmOS-versies)
+  await blokken.bewaar(C.normaliseerCatalogus(blokken.getDefaultBlocks()));
   var echteFetch = global.fetch;
   global.fetch = async function() { return { ok: true, status: 200, arrayBuffer: async function() { return Buffer.from('%PDF-1.7 test'); }, headers: { get: function() { return 'x'; } } }; };
   try {

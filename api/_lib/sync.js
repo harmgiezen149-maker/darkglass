@@ -15,6 +15,7 @@ var redis = require('./redis');
 var claude = require('./claude');
 var blokken = require('./blokken');
 var Catalogus = require('../../shared/catalogus');
+var Referentie = require('./referentie');
 
 var HANDLEIDING_URL = process.env.HANDLEIDING_URL || 'https://api.darkglass.com/static/Anagram-Manual.pdf';
 var K = {
@@ -139,7 +140,8 @@ async function toestand() {
     extractieKlaar: klaar,
     bestand: redis.parseJson(r[4]),
     meta: await blokken.laadMeta(),
-    handleidingUrl: HANDLEIDING_URL
+    handleidingUrl: HANDLEIDING_URL,
+    referentieVersie: Referentie.VERSIE
   };
 }
 
@@ -364,6 +366,18 @@ async function releaseNotes() {
   return { voorstellen: lijst, rapport: data, status: status, kosten: msg.kosten };
 }
 
+// ---------- ingebouwde referentie (officiële bloklijst) ----------
+// Gratis: geen Claude-aanroep. Vergelijkt de catalogus met de bloklijst en de
+// gepubliceerde parameters van de nieuwste KosmOS-versie.
+async function referentie() {
+  var ref = Referentie.referentie();
+  var huidig = await blokken.laad();
+  var voorstellen = Catalogus.referentieVoorstellen(huidig, ref);
+  var lijst = await bewaarVoorstellen(voorstellen, 'referentie');
+  await zetStatus({ referentie: { versie: ref.versie, datum: ref.datum, bronnen: ref.bronnen, gecontroleerd: new Date().toISOString() } });
+  return { voorstellen: lijst, versie: ref.versie, aantal: voorstellen.length, bronnen: ref.bronnen };
+}
+
 // ---------- 4. toepassen ----------
 async function toepassen(besluiten) {
   var lijst = await lees(K.voorstellen, []);
@@ -379,6 +393,9 @@ async function toepassen(besluiten) {
   var meta = {};
   var verifieerd = geldig.some(function(b) { return b.besluit === 'overnemen' && b.voorstel.bronSoort === 'handleiding'; });
   if (verifieerd && inv && inv.kosmos) meta.kosmos = inv.kosmos;
+  // Na het overnemen van de officiële bloklijst loopt de catalogus gelijk met die versie.
+  var viaReferentie = geldig.some(function(b) { return b.besluit === 'overnemen' && b.voorstel.bronSoort === 'referentie'; });
+  if (viaReferentie && Catalogus.vergelijkVersie(Referentie.VERSIE, meta.kosmos || (await blokken.laadMeta()).kosmos) > 0) meta.kosmos = Referentie.VERSIE;
   await blokken.bewaar(cat, meta);
 
   var weg = await genegeerd();
@@ -399,12 +416,14 @@ async function wisVoorstellen() {
 
 function updateBeschikbaar(st) {
   var s = st.status || {};
-  return !!((st.voorstellen && st.voorstellen.length) || s.handleidingGewijzigd || s.nieuwereKosmos);
+  var nieuweReferentie = !(s.referentie && s.referentie.versie === Referentie.VERSIE)
+    && Catalogus.vergelijkVersie(Referentie.VERSIE, (st.meta && st.meta.kosmos) || '0') > 0;
+  return !!((st.voorstellen && st.voorstellen.length) || s.handleidingGewijzigd || s.nieuwereKosmos || nieuweReferentie);
 }
 
 module.exports = {
   HANDLEIDING_URL: HANDLEIDING_URL, K: K, toestand: toestand, checkHandleiding: checkHandleiding,
   inventaris: inventaris, batches: batches, leesBatch: leesBatch, vergelijkHandleiding: vergelijkHandleiding,
-  releaseNotes: releaseNotes, toepassen: toepassen, wisVoorstellen: wisVoorstellen, updateBeschikbaar: updateBeschikbaar,
+  releaseNotes: releaseNotes, referentie: referentie, toepassen: toepassen, wisVoorstellen: wisVoorstellen, updateBeschikbaar: updateBeschikbaar,
   SCHEMAS: { INVENTARIS_SCHEMA: INVENTARIS_SCHEMA, BLOKKEN_SCHEMA: BLOKKEN_SCHEMA, RELEASE_TOOL: RELEASE_TOOL }
 };

@@ -82,8 +82,24 @@ async function blokEditorEnSync(page, basis, stap) {
     await page.click('.login-ok');
   }
   await page.waitForSelector('#syncInfo:not(:empty)');
+  // Een oudere catalogus, zoals die vóór KosmOS 1.20 is opgebouwd. De huidige
+  // catalogus wordt aan het eind teruggezet voor de volgende scenario's.
+  var origineel = await page.evaluate(function() { return fetch('/api/blocks').then(function(r) { return r.json(); }); });
+  var oud = [
+    { sectie: 'DRIVE', blokken: [{ naam: 'Microtubes B3K', parameters: 'Drive (0-10), Grunt (On/Off), Level (0-10), Blend (0-10)' }] },
+    { sectie: 'PREAMP / AMP', blokken: [{ naam: 'Peggy Bass', parameters: 'Gain (0-100%), Master (0-100%)' }] },
+    { sectie: 'FILTER', blokken: [{ naam: 'HPF+LPF', parameters: '' }] },
+    { sectie: 'UTILITY', blokken: [{ naam: 'Gain', parameters: 'Level (0-200%)' }] }
+  ];
+  var opgeslagen = await page.evaluate(function(blocks) {
+    return fetch('/api/blocks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ blocks: blocks }) }).then(function(r) { return r.ok; });
+  }, oud);
+  stap('oudere catalogus klaargezet', opgeslagen);
+  await page.reload();
   await page.waitForFunction(function() { return /KosmOS/.test(document.getElementById('syncInfo').textContent); });
   stap('sync-paneel toont de catalogusversie', true);
+  var hint = await page.locator('#syncInfo').innerText();
+  stap('sync-paneel meldt de officiële bloklijst 1.20', /bloklijst van KosmOS 1\.20/.test(hint), hint);
 
   await page.click('.sectie-chevron >> nth=0');
   await page.click('.blok-chevron >> nth=0');
@@ -100,11 +116,31 @@ async function blokEditorEnSync(page, basis, stap) {
   var namen = await page.locator('.blok-naam-preview').allInnerTexts();
   stap('overgenomen blokken staan in de editor', namen.indexOf('Neural Amp') !== -1 && namen.indexOf('Peggy Classic') !== -1, namen.slice(-3).join(','));
 
+  await page.click('#btnReferentie');
+  await page.waitForSelector('.voorstel', { timeout: 15000 });
+  var ref = await page.locator('.voorstel').count();
+  var tekst = await page.locator('#voorstellen').innerText();
+  stap('VERGELIJK MET KOSMOS 1.20 levert voorstellen op (gratis)', ref > 20 && /Peggy Bass/.test(tekst) && /70s Peggy/.test(tekst), 'voorstellen ' + ref);
+  stap('hernoemen en verplaatsen worden uitgelegd', /oude naam blijft werken/.test(tekst) && /Sectie:/.test(tekst));
+  await page.click('text=ALLE WIJZIGINGEN OVERNEMEN');
+  await page.waitForFunction(function() { return !/GEWIJZIGD \(/.test(document.getElementById('voorstellen').innerText); }, null, { timeout: 5000 });
+  await page.click('text=ALLE NIEUWE OVERNEMEN');
+  await page.waitForFunction(function() { return document.querySelectorAll('.voorstel').length === 0; }, null, { timeout: 5000 });
+  namen = await page.locator('.blok-naam-preview').allInnerTexts();
+  stap('catalogus bijgewerkt naar de bloklijst 1.20', ['70s Peggy', 'Hi-Pass + Lo-Pass Filter', 'Entropia', 'FX Loop'].every(function(n) { return namen.indexOf(n) !== -1; }) && namen.indexOf('Peggy Bass') === -1);
+  await page.waitForFunction(function() { return /KosmOS 1\.20/.test(document.getElementById('syncInfo').textContent); }, null, { timeout: 5000 });
+  stap('catalogus staat nu op KosmOS 1.20', true);
+
   await page.click('#saveBtn');
   await page.waitForSelector('#statusBar.ok');
   var d = await page.evaluate(function() { return fetch('/api/blocks').then(function(r) { return r.json(); }); });
   var b3k = d.blocks[0].blokken[0];
   stap('opslaan bewaart gestructureerde parameters', Array.isArray(b3k.parameters) && b3k.parameters[0].type === 'knop');
+  var peggy = d.blocks.reduce(function(a, s) { return a.concat(s.blokken); }, []).find(function(b) { return b.naam === '70s Peggy'; });
+  stap('oude naam blijft na opslaan bewaard als alias', peggy && (peggy.aliassen || []).indexOf('Peggy Bass') !== -1);
+  await page.evaluate(function(blocks) {
+    return fetch('/api/blocks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ blocks: blocks }) });
+  }, origineel.blocks);
 }
 
 module.exports.push(blokEditorEnSync);

@@ -103,11 +103,12 @@ De keuze wordt per browser onthouden. De server staat alleen deze vier combinati
 
 In de blok-editor (`/blocks.html`) staat het paneel **SYNC MET DARKGLASS**:
 
+- **VERGELIJK MET KOSMOS 1.20** vergelijkt je catalogus gratis (zonder API) met de ingebouwde officiële bloklijst (`api/_lib/referentie.js`): nieuwe blokken, officiële namen (de oude naam blijft als alias werken), de juiste sectie, en parameters voor zover Darkglass die publiceert (handleiding, changelogs, pedaalpagina's). Van de meeste effectblokken zijn geen parameters gepubliceerd; die komen binnen als *onbevestigd*, zonder verzonnen waarden. Wat je zelf al verbeterd hebt, blijft staan.
 - **ZOEK NIEUWE BLOKKEN** controleert of de handleiding gewijzigd is en zoekt via web search naar blokken uit nieuwere KosmOS-versies. Die blokken komen binnen als *onbevestigd*.
 - **LEES HANDLEIDING** haalt de officiële PDF op en laat Claude in stappen alle blokken en parameters uitlezen (bereiken, eenheden, keuzes). Kosten: ca. $2–5 per volledige run.
 - **UPLOAD PDF** doet hetzelfde met een eigen PDF (max. 3,2 MB; gebruik voor grotere bestanden de URL).
 
-Elke wijziging komt als voorstel binnen (nieuw / gewijzigd / niet in de handleiding). Je kiest per voorstel OVERNEMEN, BEWERK of NEGEREN. Er wordt nooit automatisch iets overschreven. Elke week controleert een Vercel Cron of er iets nieuws is en zet dan de melding **UPDATE BESCHIKBAAR** in de editor.
+Elke wijziging komt als voorstel binnen (nieuw / gewijzigd / verwijderen?). Je kiest per voorstel OVERNEMEN, BEWERK of NEGEREN. Er wordt nooit automatisch iets overschreven. Elke week controleert een Vercel Cron of er iets nieuws is en zet dan de melding **UPDATE BESCHIKBAAR** in de editor.
 
 Parameters worden gestructureerd opgeslagen (type, bereik, eenheid, opties). In de editor typ je ze nog steeds als tekst, bijvoorbeeld `Drive (0-100%), Grunt (Off/Fat/Raw), Bright (On/Off)`. De chips eronder laten zien hoe ze herkend zijn.
 

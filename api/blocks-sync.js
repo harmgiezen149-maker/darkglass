@@ -6,7 +6,7 @@ var fouten = require('./_lib/fouten');
 
 // GET                  → toestand van de sync (status, inventaris, voorstellen) — beheer
 // GET ?cron=1          → wekelijkse controle via Vercel Cron (CRON_SECRET)
-// POST { actie, ... }  → check | inventaris | sectie | vergelijk | releasenotes | toepassen | wis — beheer
+// POST { actie, ... }  → check | inventaris | sectie | vergelijk | referentie | releasenotes | toepassen | wis — beheer
 module.exports = async function handler(req, res) {
   if (!http.vereisMethode(req, res, ['GET', 'POST'])) return;
   if (!redis.isGeconfigureerd()) return http.stuur(res, 500, { error: 'Redis niet geconfigureerd' });
@@ -38,6 +38,8 @@ module.exports = async function handler(req, res) {
         return http.stuur(res, 200, await sync.leesBatch(String(b.batch)));
       case 'vergelijk':
         return http.stuur(res, 200, await sync.vergelijkHandleiding());
+      case 'referentie':
+        return http.stuur(res, 200, await sync.referentie());
       case 'releasenotes':
         return http.stuur(res, 200, await sync.releaseNotes());
       case 'toepassen':
