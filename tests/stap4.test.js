@@ -30,7 +30,7 @@ test('leren: lessen uit terugkerende feedback en voorbeelden uit hetzelfde genre
 });
 
 test('validatie: songdelen moeten naar bestaande blokken en geldige waarden verwijzen', function() {
-  var cat = blokken.standaard();
+  var cat = require('../shared/catalogus').normaliseerCatalogus(blokken.getDefaultBlocks());
   var s = {
     bas_id: 'spector', routing: 'serieel', chain_a: ['Gain'], chain_b: [], merge_naar: [],
     blokken: [{ label: 'Gain', blok: 'Gain', instellingen: [{ parameter: 'Level', waarde: '100%' }] }],

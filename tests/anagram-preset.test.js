@@ -4,7 +4,8 @@ var A = require('../shared/anagram-preset');
 var C = require('../shared/catalogus');
 var blokken = require('../api/_lib/blokken');
 
-var CAT = blokken.standaard();
+// Vaste testcatalogus (de oude startlijst): deze tests gaan over de logica, niet over de blokdata.
+var CAT = C.normaliseerCatalogus(blokken.getDefaultBlocks());
 
 function scene(over) {
   return Object.assign({

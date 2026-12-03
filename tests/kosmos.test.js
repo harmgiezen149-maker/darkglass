@@ -11,10 +11,11 @@ var sync = require('../api/_lib/sync');
 function gegroeid() {
   return C.normaliseerCatalogus([
     { sectie: 'DRIVE', blokken: [
-      { naam: 'Microtubes B3K', status: 'handmatig', parameters: 'Drive (0-10), Grunt (On/Off), Level (0-10), Blend (0-10)' }] },
+      { naam: 'Microtubes B3K', status: 'handmatig', parameters: 'Drive (0-10), Grunt (On/Off), Mid Boost (On/Off), Tone (0-10), Level (0-10), Blend (0-100%)' }] },
     { sectie: 'COMPRESSOR', blokken: [
       { naam: 'Luminal FET Compressor', uri: 'urn:darkglass:fet', parameters: 'Input [input] (0-10), Output (0-10)' }] },
-    { sectie: 'PREAMP / AMP', blokken: [{ naam: 'Peggy Bass', basis: 'Ampeg SVT-VR-stijl', parameters: 'Gain (0-100%), Master (0-100%)' }] },
+    { sectie: 'PREAMP / AMP', blokken: [{ naam: 'Peggy Bass', basis: 'Ampeg SVT-VR-stijl', parameters: 'Gain (0-100%), Master (0-100%)' },
+      { naam: 'Fine Classic Studio Pre', status: 'handmatig', parameters: 'Gain (+/-15 dB), Mix (0-100%)' }] },
     { sectie: 'AMP', blokken: [{ naam: 'Peggy Classic', parameters: [] }] },
     { sectie: 'CAB', blokken: [{ naam: 'Peggy Fliptop 1x15"', parameters: [] }] },
     { sectie: 'CABINET / IR', blokken: [{ naam: 'IR Loader', parameters: [
@@ -38,13 +39,14 @@ function perNaam(voorstellen) {
 
 test('referentie 1.20: hernoemt, verplaatst en vult aan zonder handwerk te overschrijven', function() {
   var v = perNaam(C.referentieVoorstellen(gegroeid(), Referentie.referentie()));
-  assert.ok(!v['gewijzigd:Microtubes B3K'], 'handmatig verbeterd blok zonder officiële parameters blijft ongemoeid');
+  assert.ok(!v['gewijzigd:Microtubes B3K'], 'blok dat al klopt met de referentie levert geen voorstel op');
+  assert.ok(!v['gewijzigd:Fine Classic Studio Pre'], 'eigen blok buiten de referentie blijft ongemoeid');
 
   var peggy = v['gewijzigd:70s Peggy'];
   assert.ok(peggy, Object.keys(v).join());
   assert.strictEqual(peggy.verschillen[0].soort, 'hernoemd');
   assert.strictEqual(peggy.blok.basis, 'Ampeg SVT-VR-stijl', 'eigen omschrijving blijft');
-  assert.deepStrictEqual(peggy.blok.parameters.map(function(p) { return p.naam; }), ['Gain', 'Master']);
+  assert.deepStrictEqual(peggy.blok.parameters.map(function(p) { return p.naam; }), ['Ultra Lo', 'Ultra Hi', 'Bass', 'Midrange', 'Mid Shift', 'Treble', 'Level']);
 
   var classic = v['gewijzigd:Peggy Classic'];
   assert.strictEqual(classic.naarSectie, 'PREAMP / AMP');
@@ -54,21 +56,23 @@ test('referentie 1.20: hernoemt, verplaatst en vult aan zonder handwerk te overs
   assert.strictEqual(v['gewijzigd:Nembrini Audio Noise Gate'].naarSectie, 'EQ / FILTER');
   assert.ok(v['ontbreekt:Peggy Fliptop 1x15"'], 'kast-IR is geen apart blok');
 
-  var ir = v['gewijzigd:IR Loader'].blok;
+  var ir = v['gewijzigd:Bass Cabinet'].blok;
+  assert.strictEqual(v['gewijzigd:Bass Cabinet'].verschillen[0].soort, 'hernoemd');
   var kast = C.vindParameter(ir, 'Cabinet');
   assert.ok(kast.opties.indexOf('Garden of 1x18') !== -1 && kast.opties.indexOf('Garden') === -1, 'kapotte keuzelijst hersteld');
-  assert.ok(kast.opties.length > 40, 'alle kasten passen in de lijst');
-  assert.ok(C.vindParameter(ir, 'Microphone'));
-  assert.deepStrictEqual(C.vindParameter(ir, 'Position').opties, ['Cap On Axis', 'Cone On Axis'], 'eigen posities blijven');
+  assert.strictEqual(kast.opties.length, 23, 'alleen de baskasten');
+  assert.deepStrictEqual(C.vindParameter(ir, 'Microphone').opties.length, 7);
+  assert.strictEqual(C.vindParameter(ir, 'Position').opties.length, 6);
+  assert.ok(v['nieuw:Guitar Cabinet'] && v['nieuw:Artist Cabinet']);
 
   var t3k = v['gewijzigd:TONE3000'].blok;
   assert.ok(!C.vindParameter(t3k, '6-band EQ'));
   assert.deepStrictEqual(C.vindParameter(t3k, 'EQ Position').opties, ['Pre', 'Post']);
 
   var gain = v['gewijzigd:Gain'].blok;
-  assert.deepStrictEqual(gain.parameters.map(function(p) { return p.naam; }), ['Level', 'Pad', 'Polarity']);
+  assert.deepStrictEqual(gain.parameters.map(function(p) { return p.naam; }), ['Gain', 'Invert Polarity']);
   assert.ok(v['nieuw:Wauwa'] && v['nieuw:Entropia'] && v['nieuw:FX Loop']);
-  assert.strictEqual(v['nieuw:FX Loop'].blok.status, 'geverifieerd');
+  assert.strictEqual(v['nieuw:User Cabinet'].blok.status, 'geverifieerd');
   assert.strictEqual(v['nieuw:Entropia'].blok.status, 'onbevestigd');
 });
 
@@ -135,4 +139,36 @@ test('blok-sync: referentie vergelijken is gratis en zet de catalogus op 1.20', 
   var st = await sync.toestand();
   st.updateBeschikbaar = sync.updateBeschikbaar(st);
   assert.ok(!st.updateBeschikbaar);
+});
+
+test('referentie 1.20: open-source blokken exporteren met officiële id, symbolen en echte keuzewaarden', function() {
+  var A = require('../shared/anagram-preset');
+  var std = blokken.standaard();
+  var phaser = C.vindBlok(std, 'Pharos Phaser');
+  assert.strictEqual(phaser.uri, 'urn:darkglass:dark-phaser');
+  assert.deepStrictEqual(C.vindParameter(phaser, 'Color').waarden, [250, 500, 750, 1000, 1500]);
+  assert.ok(/Color \[Color\] \(250 Hz\/500 Hz/.test(C.promptTekst(std)), 'prompt toont de keuzes zonder interne waarden');
+  assert.strictEqual(C.vindBlok(std, 'Parametric EQ').uri, 'urn:darkglass:fil4#mono');
+  var scene = { bas_id: 'x', routing: 'serieel', chain_a: ['Pharos Phaser', 'Vibralis Vibrato'], chain_b: [], merge_naar: [], songdelen: [],
+    blokken: [{ label: 'Pharos Phaser', blok: 'Pharos Phaser', instellingen: [{ parameter: 'Color', waarde: '1 kHz' }, { parameter: 'Rate', waarde: '0.5 Hz' }] },
+      { label: 'Vibralis Vibrato', blok: 'Vibralis Vibrato', instellingen: [{ parameter: 'Shape', waarde: 'Triangle' }] }] };
+  var r = A.maak(scene, std, { naam: 't' });
+  assert.deepStrictEqual(A.controleer(r.preset), []);
+  var b = r.preset.preset.chains['1'].blocks;
+  function zoek(blok, sym) { var ps = blok.parameters; return Object.keys(ps).map(function(k) { return ps[k]; }).find(function(x) { return x.symbol === sym; }); }
+  var color = zoek(b['1'], 'Color');
+  assert.strictEqual(color.value, 1000, 'LV2-keuze krijgt de echte waarde, niet de index');
+  assert.strictEqual(zoek(b['2'], 'shape').value, 2);
+  assert.strictEqual(b['1'].uri, 'urn:darkglass:dark-phaser');
+});
+
+test('referentie 1.20: dubbel blok weg, losse sectie opgeruimd', function() {
+  var cat = C.normaliseerCatalogus([
+    { sectie: 'PREAMP / AMP', blokken: [{ naam: 'Hi-Five 103', parameters: [] }] },
+    { sectie: 'AMP', blokken: [{ naam: 'Hi-Five 103 Tube Amplifier', parameters: [] }] },
+    { sectie: 'MODULATION', blokken: [{ naam: 'Pheral 91 Phaser', parameters: [] }] }]);
+  var v = perNaam(C.referentieVoorstellen(cat, Referentie.referentie()));
+  assert.ok(v['ontbreekt:Hi-Five 103 Tube Amplifier']);
+  assert.strictEqual(v['gewijzigd:Pheral 91 Phaser'].naarSectie, 'MODULATIE');
+  assert.ok(C.vindParameter(v['gewijzigd:Hi-Five 103'].blok, 'Presence'));
 });

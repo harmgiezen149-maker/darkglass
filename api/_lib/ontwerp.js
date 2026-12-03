@@ -130,7 +130,7 @@ function systeem(catalogus, meta, rig, taal, extraVariabel, limieten) {
     + '- Stel alleen parameters in die ertoe doen; laat de rest weg.\n'
     + '- Geef elk blok een uniek label. chain_a (en bij parallelle routing chain_b en merge_naar) noemen de labels in signaalvolgorde. '
     + 'Bij serieel zijn chain_b en merge_naar leeg. Bij parallel zijn chain_a en chain_b de twee paden die naast elkaar lopen, en is merge_naar wat na het samenvoegen komt.\n'
-    + (vol ? '- Sluit de keten ALTIJD af met het blok "' + vol.naam + '" als volumeregelaar (het laatste item van merge_naar bij parallel, anders van chain_a), met een startwaarde voor Level.\n' : '')
+    + (vol ? '- Sluit de keten ALTIJD af met het blok "' + vol.naam + '" als volumeregelaar (het laatste item van merge_naar bij parallel, anders van chain_a), met een startwaarde voor ' + ((vol.parameters && vol.parameters[0] && vol.parameters[0].naam) || 'het niveau') + '.\n' : '')
     + '- Baseer je op het toneprofiel. Is iets daarin onzeker, kies dan een muzikaal logische instelling en zeg in de toneanalyse wat een inschatting is.\n'
     + '- Houd rekening met de bas: aantal snaren, pickups en actieve elektronica. b_snaar_vereist is true als de baspartij onder de lage E gaat.\n'
     + '- stemming: alleen de basstemming (bv. Drop D), niet die van de gitaar.\n'

@@ -136,6 +136,15 @@
     var ofDelen = spec.split(/\s+(?:of|or)\s+/i);
     if (ofDelen.length > 1 && isBereikOfGetallen(ofDelen[0].trim())) { spec = ofDelen[0].trim(); extra = ofDelen.slice(1).map(function(x) { return x.trim(); }); }
 
+    // keuzes met de echte waarde per stand (LV2-scalePoints): "Sine=1/Triangle=2"
+    var paren = spec.split('/').map(function(x) { return x.trim().match(/^(.+?)\s*=\s*([-+]?\d+(?:\.\d+)?)$/); });
+    if (paren.length > 1 && paren.every(Boolean)) {
+      p.type = 'keuze';
+      p.opties = paren.map(function(m) { return m[1]; });
+      p.waarden = paren.map(function(m) { return getal(m[2]); });
+      return p;
+    }
+
     var bereik = parseBereik(spec);
     if (bereik) {
       p.type = 'knop'; p.min = bereik.min; p.max = bereik.max;
@@ -146,10 +155,12 @@
 
     // keuzelijst met optionele gedeelde eenheid: "1/3/10/30/100 ms", "6/12/18/24 dB/oct"
     var se = splitsEenheid(spec);
-    var lijst = se.rest.split('/').map(function(x) { return x.trim(); }).filter(Boolean);
+    var kaal = se.rest.split('/').map(function(x) { return x.trim(); }).filter(Boolean);
+    var gedeeld = se.eenheid && kaal.slice(0, -1).every(function(o) { return /^[-+]?[\d.,:]+$/.test(o); });
+    var lijst = gedeeld ? kaal : spec.split('/').map(function(x) { return x.trim(); }).filter(Boolean);
     if (lijst.length > 1) {
       p.type = 'keuze';
-      p.opties = lijst.map(function(o) { return se.eenheid && /^[\d.,:]+$/.test(o) ? o + ' ' + se.eenheid : o; }).concat(extra);
+      p.opties = lijst.map(function(o) { return gedeeld && /^[-+]?[\d.,:]+$/.test(o) ? o + ' ' + se.eenheid : o; }).concat(extra);
       return p;
     }
 
@@ -175,16 +186,19 @@
     return String(Math.round(n * 1000) / 1000);
   }
 
-  function formatSpec(p) {
+  function formatSpec(p, opts) {
     var extra = p.opties && p.opties.length ? p.opties : [];
     switch (p.type) {
       case 'schakelaar': return 'On/Off';
       case 'keuze':
-        // "6 dB/oct, 12 dB/oct" → "6/12 dB/oct" (anders is de "/" dubbelzinnig)
         var ops = p.opties || [];
+        if (p.waarden && p.waarden.length === ops.length && !(opts && opts.zonderWaarden)) {
+          return ops.map(function(o, i) { return o + '=' + getalTekst(p.waarden[i]); }).join('/');
+        }
+        // "6 dB/oct, 12 dB/oct" → "6/12 dB/oct" (anders is de "/" dubbelzinnig)
         var getallen = [], overig = [], eenheid = null, gedeeld = true;
         ops.forEach(function(o) {
-          var m = String(o).match(/^([\d.,:]+)\s*(dB\/oct|cents|kHz|Hz|ms|dB|s|%)$/i);
+          var m = String(o).match(/^([-+]?[\d.,:]+)\s*(dB\/oct|cents|kHz|Hz|ms|dB|s|%)$/i);
           if (m && (eenheid === null || eenheid === m[2])) { eenheid = m[2]; getallen.push(m[1]); }
           else if (m) gedeeld = false;
           else overig.push(o);
@@ -207,15 +221,15 @@
     }
   }
 
-  function formatParameter(p) {
-    var s = formatSpec(p);
+  function formatParameter(p, opts) {
+    var s = formatSpec(p, opts);
     var naam = p.naam + (p.symbol ? ' [' + p.symbol + ']' : '');
     return s ? naam + ' (' + s + ')' : naam;
   }
 
-  function formatParameters(lijst) {
+  function formatParameters(lijst, opts) {
     if (typeof lijst === 'string') return lijst;
-    return (lijst || []).map(formatParameter).join(', ');
+    return (lijst || []).map(function(p) { return formatParameter(p, opts); }).join(', ');
   }
 
   // ---------- normaliseren ----------
@@ -231,6 +245,10 @@
     var opties = Array.isArray(p.opties) ? p.opties.map(function(o) { return String(o).trim(); }).filter(Boolean).slice(0, MAX_OPTIES) : [];
     if (opties.length) uit.opties = opties;
     if (uit.type === 'keuze' && !opties.length) uit.type = 'tekst';
+    // echte waarde per keuze (voor de export), alleen als de lengtes kloppen
+    if (uit.type === 'keuze' && Array.isArray(p.waarden) && p.waarden.length === opties.length && p.waarden.every(function(w) { return getal(w) != null; })) {
+      uit.waarden = p.waarden.map(getal);
+    }
     if (p.standaard != null && p.standaard !== '') uit.standaard = String(p.standaard).slice(0, 40);
     if (p.omschrijving) uit.omschrijving = String(p.omschrijving).slice(0, 200);
     if (p.symbol && SYMBOOL.test(String(p.symbol))) uit.symbol = String(p.symbol);
@@ -469,7 +487,7 @@
       });
       if (!bestaand) {
         if (r.vereistParameter || r.alleenBestaand) return;
-        var blok = normaliseerBlok({ naam: r.naam, basis: r.basis || r.basisNieuw, parameters: r.parameters || [], status: r.status || 'onbevestigd', bron: r.bron, notitie: r.notitie, aliassen: r.vorigeNamen });
+        var blok = normaliseerBlok({ naam: r.naam, basis: r.basis || r.basisNieuw, parameters: r.parameters || [], status: r.status || 'onbevestigd', bron: r.bron, notitie: r.notitie, aliassen: r.vorigeNamen, uri: r.uri });
         if (blok) uit.push({ key: prefix + 'nieuw:' + blok.id, soort: 'nieuw', sectie: r.sectie, blok: blok, reden: r.reden || '' });
         return;
       }
@@ -478,24 +496,27 @@
       var params = (bestaand.parameters || []).slice();
       if (r.modus === 'vervang') {
         params = (r.parameters || []).map(normaliseerParameter).filter(Boolean);
-      } else if (r.modus === 'samenvoegen') {
+      } else if (r.modus === 'samenvoegen' || r.vervalt) {
         (r.parameters || []).map(normaliseerParameter).filter(Boolean).forEach(function(p) {
           var i = params.findIndex(function(x) { return slug(x.naam) === slug(p.naam); });
           if (i === -1) params.push(p);
           else params[i] = Object.assign({}, p, params[i].symbol && !p.symbol ? { symbol: params[i].symbol } : {});
         });
       }
+      if (r.vervalt) params = params.filter(function(p) { return !r.vervalt.some(function(n) { return slug(n) === slug(p.naam); }); });
+      var nieuweUri = r.uri && !bestaand.uri ? r.uri : null;
       var hernoemd = slug(bestaand.naam) !== slug(r.naam);
       var naarSectie = r.verplaats && oudeSectie !== String(r.sectie).toUpperCase() ? String(r.sectie).toUpperCase() : null;
       var verschillen = paramVerschillen(bestaand.parameters, params);
-      if (!hernoemd && !naarSectie && !verschillen.length) return;
+      if (!hernoemd && !naarSectie && !verschillen.length && !nieuweUri) return;
 
       var nieuw = normaliseerBlok({
         naam: r.naam, basis: r.basis || bestaand.basis, parameters: params,
         status: r.modus === 'vervang' ? (r.status || 'onbevestigd') : (r.modus && r.status) || bestaand.status,
-        bron: r.modus ? r.bron : bestaand.bron, notitie: r.notitie || bestaand.notitie, uri: bestaand.uri,
+        bron: r.modus ? r.bron : bestaand.bron, notitie: r.notitie || bestaand.notitie, uri: bestaand.uri || r.uri,
         aliassen: (bestaand.aliassen || []).concat(hernoemd ? [bestaand.naam] : [])
       });
+      if (nieuweUri) verschillen.unshift({ soort: 'id', parameter: 'officiële id', nieuw: nieuweUri });
       if (hernoemd) verschillen.unshift({ soort: 'hernoemd', parameter: 'naam', oud: bestaand.naam, nieuw: r.naam });
       if (naarSectie) verschillen.unshift({ soort: 'verplaatst', parameter: 'sectie', oud: oudeSectie, nieuw: naarSectie });
       uit.push({
@@ -520,7 +541,7 @@
       t += '\n--- ' + s.sectie + ' ---\n';
       (s.blokken || []).forEach(function(b) {
         t += b.naam + (b.basis ? ' (' + b.basis + ')' : '') + '\n';
-        t += '  Parameters: ' + (b.parameters && b.parameters.length ? formatParameters(b.parameters)
+        t += '  Parameters: ' + (b.parameters && b.parameters.length ? formatParameters(b.parameters, { zonderWaarden: true })
           : 'nog niet bekend (alleen aan/uit; geef geen instellingen)') + '\n';
       });
     });

@@ -21,15 +21,15 @@ async function analyseEnScenes(page, basis, stap) {
   stap('onderzoek met bronnen zichtbaar', await page.locator('#outputContent .onderzoek-box').count() === 1);
   var html = await page.locator('#outputContent').innerHTML();
   stap('bronnen met javascript: worden niet als link getoond', html.indexOf('javascript:') === -1);
-  stap('Grunt als keuzelijst uit de catalogus', /selector-opt active">Fat/.test(html));
+  stap('Grunt als schakelaar uit de catalogus', /Grunt[\s\S]{0,300}(toggle|schakel)/i.test(html) || /(toggle|schakel)[^>]*>[\s\S]{0,120}Grunt/i.test(html));
 
   await page.fill('#chatInput', 'Iets minder drive');
   await page.click('.send-btn');
   await page.waitForFunction(function() {
     var m = document.querySelectorAll('#chatMessages .msg.assistant .msg-bubble');
-    return m.length >= 2 && /25%/.test(m[m.length - 1].textContent);
+    return m.length >= 2 && /2\.5/.test(m[m.length - 1].textContent);
   }, null, { timeout: 15000 });
-  stap('fine-tune chat geeft uitleg en werkt de actieve scene bij', /25%/.test(await page.locator('#outputContent').innerText()));
+  stap('fine-tune chat geeft uitleg en werkt de actieve scene bij', /2\.5/.test(await page.locator('#outputContent').innerText()));
 
   await page.click('#translateBtn');
   await page.waitForFunction(function() { return /\[EN\]/.test(document.getElementById('outputContent').textContent); }, null, { timeout: 15000 });
@@ -158,20 +158,19 @@ async function extrasStap4(page, basis, stap) {
 
   // waarden zelf aanpassen: foute waarde wordt geweigerd, goede toegepast
   await page.click('text=BEWERK WAARDEN');
-  await page.fill('#bw_1_0', '150%');
+  await page.fill('#bw_1_0', '15');
   await page.click('text=TOEPASSEN');
   stap('bewerken weigert een waarde buiten bereik', /buiten bereik/.test(await page.locator('#bewerkFout').innerText()));
-  await page.fill('#bw_1_0', '33');
-  await page.fill('#bw_1_0', '33%');
+  await page.fill('#bw_1_0', '3.3');
   await page.click('text=TOEPASSEN');
   await page.waitForSelector('#outputContent .blok-kaart');
-  stap('handmatige waarde staat in de preset', /33%/.test(await page.locator('#outputContent').innerText()));
+  stap('handmatige waarde staat in de preset', /3\.3/.test(await page.locator('#outputContent').innerText()));
 
   // opslaan, opnieuw aanpassen → versie
   await page.click('#saveBtn');
   await page.waitForFunction(function() { return /OPGESLAGEN|SAVED/.test(document.getElementById('saveBtn').textContent); });
   await page.click('text=BEWERK WAARDEN');
-  await page.fill('#bw_1_0', '44%');
+  await page.fill('#bw_1_0', '4.4');
   await page.click('text=TOEPASSEN');
   await page.waitForFunction(function() { return /WIJZIGINGEN OPSLAAN|SAVE CHANGES/.test(document.getElementById('saveBtn').textContent); });
   await page.click('#saveBtn');
