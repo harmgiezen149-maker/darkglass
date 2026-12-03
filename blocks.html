@@ -603,7 +603,7 @@ function showStatus(msg, type) {
 // PARAMETERS & HERKOMST
 // =====================
 function statusLabel(s) {
-  return s === 'geverifieerd' ? 'HANDLEIDING' : s === 'onbevestigd' ? 'ONBEVESTIGD' : 'HANDMATIG';
+  return s === 'geverifieerd' ? 'OFFICIEEL' : s === 'onbevestigd' ? 'ONBEVESTIGD' : 'HANDMATIG';
 }
 
 function paramChipsHtml(params) {
@@ -620,6 +620,7 @@ function herkomstHtml(blok) {
   if (!b) return blok.status === 'geverifieerd' ? 'Bron: handleiding' : 'Handmatig ingevoerd (niet gecontroleerd tegen de handleiding)';
   var delen = [];
   if (b.type === 'handleiding') delen.push('Handleiding' + (b.kosmos ? ' KosmOS ' + esc(b.kosmos) : '') + (b.pagina ? ', p. ' + esc(b.pagina) : ''));
+  else if (b.type === 'community') delen.push('Anagram Answers (blokreferentie van de community)' + (b.url && /^https:\/\//.test(b.url) ? ' · <a href="' + esc(b.url) + '" target="_blank" rel="noopener">bron</a>' : ''));
   else if (b.type === 'darkglass') delen.push('Darkglass' + (b.kosmos ? ' KosmOS ' + esc(b.kosmos) : '') + (b.url && /^https:\/\//.test(b.url) ? ' · <a href="' + esc(b.url) + '" target="_blank" rel="noopener">bron</a>' : ''));
   else if (b.type === 'release-notes') delen.push('Release notes' + (b.kosmos ? ' KosmOS ' + esc(b.kosmos) : '') + (b.url && /^https:\/\//.test(b.url) ? ' · <a href="' + esc(b.url) + '" target="_blank" rel="noopener">bron</a>' : ''));
   if (b.datum) delen.push(esc(b.datum));
@@ -748,6 +749,7 @@ function verschilHtml(v) {
   if (!v.verschillen || !v.verschillen.length) return '<div class="verschil">Parameters gelijk; het blok wordt als gecontroleerd gemarkeerd.</div>';
   return reden + v.verschillen.map(function(x) {
     if (x.soort === 'hernoemd') return '<div class="verschil">Naam: <del>' + esc(x.oud) + '</del> → <ins>' + esc(x.nieuw) + '</ins> (oude naam blijft werken)</div>';
+    if (x.soort === 'id') return '<div class="verschil">Officiële id: <ins>' + esc(x.nieuw) + '</ins> (nodig voor de export)</div>';
     if (x.soort === 'verplaatst') return '<div class="verschil">Sectie: <del>' + esc(x.oud) + '</del> → <ins>' + esc(x.nieuw) + '</ins></div>';
     if (x.soort === 'nieuw') return '<div class="verschil">+ ' + esc(x.parameter) + ' <ins>' + esc(x.nieuw) + '</ins></div>';
     if (x.soort === 'vervalt') return '<div class="verschil">− ' + esc(x.parameter) + ' <del>' + esc(x.oud) + '</del></div>';

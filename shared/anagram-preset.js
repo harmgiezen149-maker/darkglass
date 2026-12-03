@@ -47,6 +47,8 @@
     if (def.type === 'keuze' || (def.type === 'knop' && typeof r.waarde === 'string')) {
       var i = (def.opties || []).indexOf(r.waarde);
       if (i === -1) return { fout: 'onbekende keuze' };
+      // LV2-keuzes slaan de echte waarde op (bv. 750 voor "750 Hz"), anders de index
+      if (def.waarden && def.waarden.length === (def.opties || []).length) return { waarde: def.waarden[i] };
       return { waarde: i };
     }
     if (def.type === 'knop' && typeof r.waarde === 'number') return { waarde: r.waarde };

@@ -20,8 +20,8 @@ function tekstPreset(bas) {
     + '## SIGNAALCHAIN\nSERIEEL\nCHAIN_A: Compressor/Limiter > Microtubes B3K > Jim Bass > Gain\n\n'
     + '## BLOKKEN\n\n'
     + '### Compressor/Limiter (algemeen)\nINSTELLINGEN:\n- Threshold: -20 dB\n- Ratio: 4:1\nUITLEG: Egaliseert de aanslag.\n\n'
-    + '### Microtubes B3K (Darkglass B3K)\nINSTELLINGEN:\n- Drive: 40%\n- Blend: 50%\n- Grunt: Fat\n- Mid Boost: On\nUITLEG: Grommende drive.\n\n'
-    + '### Gain (volume)\nINSTELLINGEN:\n- Level: 100%\nUITLEG: Volumeregelaar.\n\n'
+    + '### Microtubes B3K (Darkglass B3K)\nINSTELLINGEN:\n- Drive: 4\n- Blend: 50%\n- Grunt: On\n- Mid Boost: On\nUITLEG: Grommende drive.\n\n'
+    + '### Gain (volume)\nINSTELLINGEN:\n- Gain: 0 dB\nUITLEG: Volumeregelaar.\n\n'
     + '## FINE-TUNE TIPS\n1. Stem naar Drop D.\n2. Speel met plectrum.\n3. Draai de mid-boost terug als het te nasaal wordt.';
 }
 
@@ -165,14 +165,14 @@ function nepScene(basId, fout) {
     routing: 'serieel', chain_a: ['Compressor/Limiter', 'Microtubes B3K', 'Jim Bass', 'Gain'], chain_b: [], merge_naar: [],
     blokken: [
       { label: 'Compressor/Limiter', blok: 'Compressor/Limiter', origineel: 'compressie', instellingen: [{ parameter: 'Threshold', waarde: '-20 dB' }, { parameter: 'Ratio', waarde: '4:1' }], uitleg: 'Egaliseert de aanslag.' },
-      { label: 'Microtubes B3K', blok: 'Microtubes B3K', origineel: 'Darkglass B3K', instellingen: [{ parameter: 'Drive', waarde: fout ? '140%' : '40%' }, { parameter: 'Blend', waarde: '50%' }, { parameter: 'Grunt', waarde: 'Fat' }, { parameter: 'Mid Boost', waarde: 'On' }, { parameter: 'Tone', waarde: '5 kHz' }].concat(fout ? [{ parameter: 'Fuzz', waarde: '10%' }] : []), uitleg: 'Grommende drive.' },
-      { label: 'Jim Bass', blok: 'Jim Bass', origineel: 'Ampeg SVT', instellingen: [{ parameter: 'Gain', waarde: '45%' }, { parameter: 'Bright', waarde: 'Off' }], uitleg: 'Ampeg-basis.' },
-      { label: 'Gain', blok: 'Gain', origineel: 'volume', instellingen: [{ parameter: 'Level', waarde: '100%' }], uitleg: 'Volumeregelaar.' }
+      { label: 'Microtubes B3K', blok: 'Microtubes B3K', origineel: 'Darkglass B3K', instellingen: [{ parameter: 'Drive', waarde: fout ? '14' : '4' }, { parameter: 'Blend', waarde: '50%' }, { parameter: 'Grunt', waarde: 'On' }, { parameter: 'Mid Boost', waarde: 'On' }, { parameter: 'Tone', waarde: '5' }].concat(fout ? [{ parameter: 'Fuzz', waarde: '10%' }] : []), uitleg: 'Grommende drive.' },
+      { label: 'Jim Bass', blok: 'Jim Bass', origineel: 'Ampeg SVT', instellingen: [{ parameter: 'Volume', waarde: '4.5' }, { parameter: 'Treble', waarde: '6' }], uitleg: 'Ampeg-basis.' },
+      { label: 'Gain', blok: 'Gain', origineel: 'volume', instellingen: [{ parameter: 'Gain', waarde: '0 dB' }], uitleg: 'Volumeregelaar.' }
     ],
     tips: ['Stem naar Drop D.', 'Speel met plectrum.', 'Draai de mid-boost terug als het te nasaal wordt.'],
     songdelen: [
       { deel: 'Intro', omschrijving: 'Clean en strak.', footswitch: '', wijzigingen: [{ label: 'Microtubes B3K', actie: 'uit', parameter: '', waarde: '' }] },
-      { deel: 'Refrein', omschrijving: 'Drive erbij, iets zachter om het volume gelijk te houden.', footswitch: 'FS2', wijzigingen: [{ label: 'Microtubes B3K', actie: 'aan', parameter: '', waarde: '' }, { label: 'Gain', actie: 'wijzig', parameter: 'Level', waarde: '90%' }] }
+      { deel: 'Refrein', omschrijving: 'Drive erbij, iets zachter om het volume gelijk te houden.', footswitch: 'FS2', wijzigingen: [{ label: 'Microtubes B3K', actie: 'aan', parameter: '', waarde: '' }, { label: 'Gain', actie: 'wijzig', parameter: 'Gain', waarde: '-1 dB' }] }
     ],
     nam_suggestie: { versterker: 'Ampeg SVT-CL', zoekterm: 'Ampeg SVT bass', waarom: 'De opname gebruikt een SVT.' }
   };
@@ -213,8 +213,8 @@ registreer(function(params, ctx) {
   if (schema.properties.antwoord) {
     var id = schema.properties.scene.properties.bas_id.enum[0];
     var s = nepScene(id, false);
-    s.blokken[1].instellingen[0].waarde = '25%';
-    return [{ type: 'text', text: JSON.stringify({ antwoord: 'Drive teruggezet naar 25% voor minder vervorming.', scene: s }) }];
+    s.blokken[1].instellingen[0].waarde = '2.5';
+    return [{ type: 'text', text: JSON.stringify({ antwoord: 'Drive teruggezet naar 2.5 voor minder vervorming.', scene: s }) }];
   }
   if (schema.properties.bas_id) {
     return [{ type: 'text', text: JSON.stringify(nepScene(schema.properties.bas_id.enum[0], false)) }];

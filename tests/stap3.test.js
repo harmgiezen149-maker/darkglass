@@ -9,7 +9,8 @@ var blokken = require('../api/_lib/blokken');
 var claude = require('../api/_lib/claude');
 var fake = require('../scripts/fake-claude');
 
-var CAT = blokken.standaard();
+// Vaste testcatalogus (de oude startlijst): deze tests gaan over de logica, niet over de blokdata.
+var CAT = require('../shared/catalogus').normaliseerCatalogus(blokken.getDefaultBlocks());
 
 function scene(over) {
   return Object.assign({
@@ -89,7 +90,7 @@ test('analyse-endpoint: onderzoek, ontwerp, reparatie en kosten (nep-Claude)', a
     assert.ok(res.scenes[0].controle.gerepareerd, 'onbekende parameter Fuzz wordt door Claude gerepareerd');
     assert.ok(!res.scenes[1].controle.gerepareerd, 'een foutloze scene gaat niet naar Claude');
     assert.ok(res.tijden && res.tijden.totaal >= res.tijden.onderzoek && 'ontwerp' in res.tijden && 'controle' in res.tijden, JSON.stringify(res.tijden));
-    assert.deepStrictEqual(V.controleer(res.scenes[0], CAT, { volumeBlok: 'Gain' }).fouten, []);
+    assert.deepStrictEqual(V.controleer(res.scenes[0], blokken.standaard(), { volumeBlok: 'Gain' }).fouten, []);
     assert.ok(res.onderzoek.bronnen.every(function(b) { return /^https?:/.test(b.url); }), 'javascript:-bronnen gefilterd');
     assert.ok(res.kosten.dollar > 0);
     // tweede keer komt het onderzoek uit de cache
