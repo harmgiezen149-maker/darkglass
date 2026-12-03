@@ -50,7 +50,7 @@ test('prompt gebruikt een bestaand volumeblok, geen "Volume Pedal", en cachet he
   var sys = ontwerp.systeem(blokken.standaard(), { kosmos: '1.18' }, rig.standaardRig(), 'nl');
   var tekst = sys.map(function(b) { return b.text; }).join('\n');
   assert.ok(tekst.indexOf('"Gain" als volumeregelaar') !== -1);
-  assert.ok(tekst.indexOf('Volume Pedal') === -1);
+  assert.ok(tekst.indexOf('"Volume Pedal" als volumeregelaar') === -1, 'het (officiële) volumepedaal is geen eindvolume');
   assert.ok(tekst.indexOf('KosmOS 1.18') !== -1);
   assert.ok(sys[0].cache_control, 'vaste deel wordt gecachet');
   assert.ok(sys[1].text.indexOf('Nederlands') !== -1, 'taal staat in het variabele deel');

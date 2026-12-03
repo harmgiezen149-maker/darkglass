@@ -190,8 +190,9 @@
     </div>
     <div class="sync-info" id="syncInfo">Status laden...</div>
     <div class="sync-acties">
+      <button class="btn btn-sm btn-accent" id="btnReferentie" onclick="syncReferentie()">VERGELIJK MET OFFICIËLE BLOKLIJST</button>
       <button class="btn btn-sm btn-secondary" id="btnCheck" onclick="syncCheck()">ZOEK NIEUWE BLOKKEN</button>
-      <button class="btn btn-sm btn-accent" id="btnHandleiding" onclick="syncHandleiding()">LEES HANDLEIDING</button>
+      <button class="btn btn-sm btn-secondary" id="btnHandleiding" onclick="syncHandleiding()">LEES HANDLEIDING</button>
       <label class="btn btn-sm btn-secondary" for="pdfInput">UPLOAD PDF</label>
       <input type="file" id="pdfInput" accept="application/pdf" style="display:none" onchange="syncUpload(this)" />
     </div>
@@ -331,6 +332,7 @@ function readFromDom() {
       };
       if (meta.bron) blok.bron = meta.bron;
       if (meta.notitie) blok.notitie = meta.notitie;
+      if (meta.aliassen && meta.aliassen.length) blok.aliassen = meta.aliassen;
       if (blok.naam.trim()) blokken.push(blok);
     });
     if (sectieNaam) secties.push({ sectie: sectieNaam, blokken: blokken });
@@ -560,7 +562,7 @@ function createBlokEl(blok) {
   uriGroup.appendChild(uriInput);
 
   // Herkomst bewaren; handmatig aangepaste parameters worden "handmatig"
-  item._meta = { status: blok.status || 'handmatig', bron: blok.bron || null, notitie: blok.notitie || '', origineel: paramsArea.value };
+  item._meta = { status: blok.status || 'handmatig', bron: blok.bron || null, notitie: blok.notitie || '', aliassen: blok.aliassen || [], origineel: paramsArea.value };
   var herkomst = document.createElement('div');
   herkomst.className = 'blok-herkomst';
   herkomst.innerHTML = herkomstHtml(blok);
@@ -618,6 +620,7 @@ function herkomstHtml(blok) {
   if (!b) return blok.status === 'geverifieerd' ? 'Bron: handleiding' : 'Handmatig ingevoerd (niet gecontroleerd tegen de handleiding)';
   var delen = [];
   if (b.type === 'handleiding') delen.push('Handleiding' + (b.kosmos ? ' KosmOS ' + esc(b.kosmos) : '') + (b.pagina ? ', p. ' + esc(b.pagina) : ''));
+  else if (b.type === 'darkglass') delen.push('Darkglass' + (b.kosmos ? ' KosmOS ' + esc(b.kosmos) : '') + (b.url && /^https:\/\//.test(b.url) ? ' · <a href="' + esc(b.url) + '" target="_blank" rel="noopener">bron</a>' : ''));
   else if (b.type === 'release-notes') delen.push('Release notes' + (b.kosmos ? ' KosmOS ' + esc(b.kosmos) : '') + (b.url && /^https:\/\//.test(b.url) ? ' · <a href="' + esc(b.url) + '" target="_blank" rel="noopener">bron</a>' : ''));
   if (b.datum) delen.push(esc(b.datum));
   return 'Bron: ' + delen.join(' · ');
@@ -640,7 +643,7 @@ function log(tekst, soort) {
 function dollar(k) { return k && k.dollar ? ' ($' + k.dollar.toFixed(2) + ')' : ''; }
 
 function zetKnoppen(bezig) {
-  ['btnCheck', 'btnHandleiding'].forEach(function(id) { document.getElementById(id).disabled = bezig; });
+  ['btnReferentie', 'btnCheck', 'btnHandleiding'].forEach(function(id) { document.getElementById(id).disabled = bezig; });
   document.getElementById('pdfInput').disabled = bezig;
 }
 
@@ -651,6 +654,10 @@ function laadSync() {
     var info = ['Catalogus: KosmOS ' + esc(d.meta.kosmos || '?') + (d.meta.bijgewerkt ? ' · bijgewerkt ' + esc(new Date(d.meta.bijgewerkt).toLocaleDateString('nl-NL')) : '')];
     if (s.releaseNotes && s.releaseNotes.versie) info.push('Nieuwste KosmOS volgens release notes: ' + esc(s.releaseNotes.versie) + (s.releaseNotes.datum ? ' (' + esc(s.releaseNotes.datum) + ')' : ''));
     if (s.laatsteCheck) info.push('Laatst gecontroleerd: ' + esc(new Date(s.laatsteCheck).toLocaleString('nl-NL')));
+    if (d.referentieVersie) {
+      document.getElementById('btnReferentie').textContent = 'VERGELIJK MET KOSMOS ' + d.referentieVersie;
+      if (Catalogus.vergelijkVersie(d.referentieVersie, d.meta.kosmos || '0') > 0) info.push('<span style="color:#ffb347">De officiële bloklijst van KosmOS ' + esc(d.referentieVersie) + ' zit in de app. Klik VERGELIJK MET KOSMOS ' + esc(d.referentieVersie) + ' (gratis) om je catalogus bij te werken.</span>');
+    }
     if (s.handleidingGewijzigd) info.push('<span style="color:#ffb347">De handleiding is gewijzigd sinds de vorige keer. Klik LEES HANDLEIDING.</span>');
     if (s.handleidingNooitGelezen) info.push('De handleiding is nog nooit uitgelezen. Klik LEES HANDLEIDING om alle parameters te controleren (kost ongeveer $2–5 aan API-gebruik).');
     document.getElementById('syncInfo').innerHTML = info.join('<br>');
@@ -675,6 +682,16 @@ function syncCheck() {
       if (d.handleidingFout) log('Handleiding niet gecontroleerd: ' + d.handleidingFout, 'fout');
       if (d.status && d.status.handleidingGewijzigd) log('De handleiding is gewijzigd: klik LEES HANDLEIDING voor de exacte parameters.', 'ok');
     })
+    .catch(function(e) { log('Mislukt: ' + e.message, 'fout'); })
+    .then(function() { zetKnoppen(false); return laadSync(); });
+}
+
+// Vergelijkt met de ingebouwde officiële bloklijst: geen API-kosten.
+function syncReferentie() {
+  zetKnoppen(true);
+  log('Vergelijken met de officiële bloklijst...');
+  apiJson('/api/blocks-sync', { json: { actie: 'referentie' } })
+    .then(function(d) { log('KosmOS ' + d.versie + ': ' + d.aantal + ' voorstellen (gratis, zonder API).', 'ok'); })
     .catch(function(e) { log('Mislukt: ' + e.message, 'fout'); })
     .then(function() { zetKnoppen(false); return laadSync(); });
 }
@@ -725,10 +742,13 @@ function draaiExtractie(start) {
 }
 
 function verschilHtml(v) {
-  if (v.soort === 'nieuw') return '<div class="verschil">' + esc(v.blok.basis || '') + '</div>';
-  if (v.soort === 'ontbreekt') return '<div class="verschil">Staat in je catalogus maar niet in de handleiding. Verwijderen of behouden?</div>';
+  var reden = v.reden ? '<div class="verschil">' + esc(v.reden) + '</div>' : '';
+  if (v.soort === 'nieuw') return '<div class="verschil">' + esc(v.blok.basis || '') + '</div>' + reden;
+  if (v.soort === 'ontbreekt') return reden || '<div class="verschil">Staat in je catalogus maar niet in de handleiding. Verwijderen of behouden?</div>';
   if (!v.verschillen || !v.verschillen.length) return '<div class="verschil">Parameters gelijk; het blok wordt als gecontroleerd gemarkeerd.</div>';
-  return v.verschillen.map(function(x) {
+  return reden + v.verschillen.map(function(x) {
+    if (x.soort === 'hernoemd') return '<div class="verschil">Naam: <del>' + esc(x.oud) + '</del> → <ins>' + esc(x.nieuw) + '</ins> (oude naam blijft werken)</div>';
+    if (x.soort === 'verplaatst') return '<div class="verschil">Sectie: <del>' + esc(x.oud) + '</del> → <ins>' + esc(x.nieuw) + '</ins></div>';
     if (x.soort === 'nieuw') return '<div class="verschil">+ ' + esc(x.parameter) + ' <ins>' + esc(x.nieuw) + '</ins></div>';
     if (x.soort === 'vervalt') return '<div class="verschil">− ' + esc(x.parameter) + ' <del>' + esc(x.oud) + '</del></div>';
     return '<div class="verschil">~ ' + esc(x.parameter) + ': <del>' + esc(x.oud) + '</del> → <ins>' + esc(x.nieuw) + '</ins></div>';
@@ -738,7 +758,7 @@ function verschilHtml(v) {
 function renderVoorstellen(lijst) {
   var el = document.getElementById('voorstellen');
   if (!lijst.length) { el.innerHTML = ''; return; }
-  var groepen = [['nieuw', 'NIEUWE BLOKKEN'], ['gewijzigd', 'GEWIJZIGDE PARAMETERS'], ['ontbreekt', 'NIET IN DE HANDLEIDING']];
+  var groepen = [['nieuw', 'NIEUWE BLOKKEN'], ['gewijzigd', 'GEWIJZIGD'], ['ontbreekt', 'VERWIJDEREN?']];
   var html = '<div class="sync-acties"><span class="sync-titel" style="color:var(--text)">' + lijst.length + ' VOORSTELLEN</span>'
     + '<button class="btn btn-sm btn-accent" onclick="besluitAlles(\'nieuw\')">ALLE NIEUWE OVERNEMEN</button>'
     + '<button class="btn btn-sm btn-accent" onclick="besluitAlles(\'gewijzigd\')">ALLE WIJZIGINGEN OVERNEMEN</button></div>';

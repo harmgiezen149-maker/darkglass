@@ -3,6 +3,7 @@
 // parameters als tekst wordt bij het laden automatisch omgezet.
 var redis = require('./redis');
 var Catalogus = require('../../shared/catalogus');
+var Referentie = require('./referentie');
 
 var KEY = 'anagram:blocks';
 var KEY_STANDAARD = 'anagram:blocks:default';
@@ -23,7 +24,8 @@ async function laad() {
 
 async function laadMeta() {
   var meta = redis.isGeconfigureerd() ? await redis.getJson(KEY_META).catch(function() { return null; }) : null;
-  return Object.assign({ kosmos: '1.13', bijgewerkt: null }, meta || {});
+  // Zonder opslag is de catalogus de startlijst, en die volgt de referentie.
+  return Object.assign({ kosmos: redis.isGeconfigureerd() ? '1.13' : Referentie.VERSIE, bijgewerkt: null }, meta || {});
 }
 
 // Grenzen van het apparaat (max. blokken, rijen, scènes; map voor IR-bestanden).
@@ -46,8 +48,13 @@ async function bewaar(secties, meta) {
   return cat;
 }
 
+// Startlijst bijgewerkt met de officiële bloklijst (alle voorstellen overgenomen).
 function standaard() {
-  return Catalogus.normaliseerCatalogus(getDefaultBlocks());
+  var basis = Catalogus.normaliseerCatalogus(getDefaultBlocks());
+  var besluiten = Catalogus.referentieVoorstellen(basis, Referentie.referentie()).map(function(v) {
+    return { voorstel: v, besluit: v.soort === 'ontbreekt' ? 'verwijderen' : 'overnemen' };
+  });
+  return Catalogus.pasToe(basis, besluiten);
 }
 
 // Leesbare lijst voor in de prompt.
@@ -59,7 +66,8 @@ function promptTekst(secties, kosmos) {
 // bij voorkeur een blok met "volume" in de naam, anders "Gain".
 function volumeBlok(secties) {
   var alle = Catalogus.alleBlokken(secties).map(function(x) { return x.blok; });
-  return alle.find(function(b) { return /volume/i.test(b.naam); })
+  // Een volumepedaal (expressiepedaal) of een blok zonder bekende parameters telt niet.
+  return alle.find(function(b) { return /volume/i.test(b.naam) && !/pedal/i.test(b.naam) && (b.parameters || []).length; })
     || alle.find(function(b) { return /^gain$/i.test(String(b.naam).trim()); })
     || null;
 }

@@ -8,6 +8,7 @@
 
   var EENHEDEN = ['dB/oct', 'cents', 'kHz', 'Hz', 'ms', 'dB', 's', '%'];
   var TYPES = ['knop', 'schakelaar', 'keuze', 'tekst'];
+  var MAX_OPTIES = 80;
 
   function slug(naam) {
     return String(naam || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '');
@@ -115,6 +116,13 @@
     return p;
   }
 
+  function isBereikOfGetallen(deel) {
+    if (parseBereik(deel)) return true;
+    var se = splitsEenheid(deel);
+    var lijst = se.rest.split('/').map(function(x) { return x.trim(); }).filter(Boolean);
+    return lijst.length > 0 && lijst.every(function(o) { return /^[\d.,:]+$/.test(o); });
+  }
+
   function parseSpec(naam, spec) {
     if (!spec) return { naam: naam, type: 'tekst' };
 
@@ -122,9 +130,11 @@
     if (/^(on\s*\/\s*off|off\s*\/\s*on|aan\s*\/\s*uit)$/i.test(spec)) { p.type = 'schakelaar'; return p; }
 
     // extra keuzes na "of"/"or": "1-2000 ms of BPM-sync", "100/200/400 ms of Auto"
+    // Alleen na een bereik of een lijst getallen, zodat een keuze als
+    // "Garden of 1x18" heel blijft.
     var extra = [];
     var ofDelen = spec.split(/\s+(?:of|or)\s+/i);
-    if (ofDelen.length > 1) { spec = ofDelen[0].trim(); extra = ofDelen.slice(1).map(function(x) { return x.trim(); }); }
+    if (ofDelen.length > 1 && isBereikOfGetallen(ofDelen[0].trim())) { spec = ofDelen[0].trim(); extra = ofDelen.slice(1).map(function(x) { return x.trim(); }); }
 
     var bereik = parseBereik(spec);
     if (bereik) {
@@ -142,6 +152,8 @@
       p.opties = lijst.map(function(o) { return se.eenheid && /^[\d.,:]+$/.test(o) ? o + ' ' + se.eenheid : o; }).concat(extra);
       return p;
     }
+
+    if (/^(knop|getal)$/i.test(spec)) { p.type = 'knop'; return p; }
 
     // alleen een eenheid ("cents") of een enkel getal
     if (/^(dB\/oct|cents|kHz|Hz|ms|dB|s|%)$/i.test(spec)) { p.type = 'knop'; p.eenheid = normaliseerEenheid(spec); return p; }
@@ -184,7 +196,8 @@
       case 'knop':
         var e = p.eenheid || '';
         var b;
-        if (p.min == null || p.max == null) b = e;
+        // zonder bereik en eenheid: "knop", zodat het type bij heen-en-terug blijft
+        if (p.min == null || p.max == null) b = e || (extra.length ? '' : 'knop');
         else if (e === ':1') b = getalTekst(p.min) + ':1-' + getalTekst(p.max) + ':1';
         else if (p.min < 0 && p.max === -p.min) b = '+/-' + getalTekst(p.max) + (e ? ' ' + e : '');
         else if (p.min < 0) b = getalTekst(p.min) + ' tot ' + getalTekst(p.max) + (e ? ' ' + e : '');
@@ -215,7 +228,7 @@
       if (p.eenheid) uit.eenheid = normaliseerEenheid(String(p.eenheid).trim());
       if (uit.min != null && uit.max != null && uit.min > uit.max) { var t = uit.min; uit.min = uit.max; uit.max = t; }
     }
-    var opties = Array.isArray(p.opties) ? p.opties.map(function(o) { return String(o).trim(); }).filter(Boolean).slice(0, 40) : [];
+    var opties = Array.isArray(p.opties) ? p.opties.map(function(o) { return String(o).trim(); }).filter(Boolean).slice(0, MAX_OPTIES) : [];
     if (opties.length) uit.opties = opties;
     if (uit.type === 'keuze' && !opties.length) uit.type = 'tekst';
     if (p.standaard != null && p.standaard !== '') uit.standaard = String(p.standaard).slice(0, 40);
@@ -240,6 +253,10 @@
       ['type', 'kosmos', 'pagina', 'url', 'datum'].forEach(function(k) { if (b.bron[k] != null && b.bron[k] !== '') uit.bron[k] = b.bron[k]; });
     }
     if (b.notitie) uit.notitie = String(b.notitie).slice(0, 500);
+    // Eerdere namen (na een hernoeming), zodat oude presets het blok blijven vinden.
+    var aliassen = Array.isArray(b.aliassen) ? b.aliassen.map(function(a) { return String(a).trim().slice(0, 80); })
+      .filter(function(a, i, l) { return a && slug(a) !== slug(uit.naam) && l.indexOf(a) === i; }).slice(0, 10) : [];
+    if (aliassen.length) uit.aliassen = aliassen;
     if (b.uri && URI.test(String(b.uri).trim())) uit.uri = String(b.uri).trim();
     return uit;
   }
@@ -265,11 +282,15 @@
     var s = slug(naam);
     if (!s) return null;
     var lijst = alleBlokken(secties);
-    var exact = lijst.find(function(x) { return slug(x.blok.naam) === s; });
+    var kaal = slug(String(naam).replace(/\(.*\)/, ''));
+    function heet(blok, z) {
+      return slug(blok.naam) === z || (blok.aliassen || []).some(function(a) { return slug(a) === z; });
+    }
+    var exact = lijst.find(function(x) { return slug(x.blok.naam) === s; })
+      || lijst.find(function(x) { return heet(x.blok, s); });
     if (exact) return exact.blok;
     // "Microtubes B3K (Darkglass B3K)" → zonder toevoeging tussen haakjes
-    var kaal = slug(String(naam).replace(/\(.*\)/, ''));
-    var r = lijst.find(function(x) { return slug(x.blok.naam) === kaal; });
+    var r = kaal && lijst.find(function(x) { return heet(x.blok, kaal); });
     return r ? r.blok : null;
   }
 
@@ -394,7 +415,11 @@
           s.blokken = s.blokken.map(function(x) {
             if (x.id !== v.huidig.id) return x;
             var nieuw = Object.assign({}, blok);
-            if (x.notitie) nieuw.notitie = x.notitie;
+            if (x.notitie && !nieuw.notitie) nieuw.notitie = x.notitie;
+            // oude naam en eerdere aliassen blijven vindbaar
+            var alias = (x.aliassen || []).concat(nieuw.aliassen || [], slug(x.naam) !== slug(nieuw.naam) ? [x.naam] : []);
+            alias = alias.filter(function(a, i) { return slug(a) !== slug(nieuw.naam) && alias.indexOf(a) === i; });
+            if (alias.length) nieuw.aliassen = alias.slice(0, 10); else delete nieuw.aliassen;
             // officiële id's die de handleiding niet kent, blijven behouden
             if (x.uri && !nieuw.uri) nieuw.uri = x.uri;
             nieuw.parameters = (nieuw.parameters || []).map(function(p) {
@@ -404,11 +429,88 @@
             return nieuw;
           });
         });
+        // verplaatsen naar een andere sectie
+        if (v.naarSectie) {
+          var los = null;
+          cat.forEach(function(s) { s.blokken = s.blokken.filter(function(x) { if (slug(x.naam) === slug(blok.naam)) { los = x; return false; } return true; }); });
+          if (los) sectieVan(v.naarSectie).blokken.push(los);
+        }
       } else if (v.soort === 'ontbreekt' && b.besluit === 'verwijderen') {
         cat.forEach(function(s) { s.blokken = s.blokken.filter(function(x) { return x.id !== v.blok.id; }); });
       }
     });
     return cat.filter(function(s) { return s.blokken.length; });
+  }
+
+  // Vergelijkt de catalogus met een ingebouwde referentielijst (bv. de officiële
+  // bloklijst van een KosmOS-versie). Elk referentieblok heeft:
+  //   naam, sectie, basis, basisNieuw (alleen voor een nieuw blok), vorigeNamen[],
+  //   parameters[], status, notitie, bron
+  //   modus: 'vervang' (parameters vervangen), 'samenvoegen' (alleen de genoemde
+  //          parameters vervangen of toevoegen) of leeg (parameters ongemoeid)
+  //   verplaats: true → blok naar de sectie van de referentie verplaatsen
+  //   vereistParameter: alleen voorstellen als het bestaande blok deze parameter heeft
+  // ref.verwijder: [{ naam, reden }] → blokken die geen apart blok zijn.
+  // Bestaande correcties (bereiken, symbolen, notities) blijven staan tenzij de
+  // referentie ze expliciet vervangt.
+  function referentieVoorstellen(huidig, ref) {
+    ref = ref || {};
+    var uit = [];
+    var prefix = 'ref' + (ref.versie || '') + ':';
+    (ref.blokken || []).forEach(function(r) {
+      var namen = [r.naam].concat(r.vorigeNamen || []);
+      var bestaand = null, oudeSectie = null;
+      namen.some(function(n) {
+        var z = slug(n);
+        return alleBlokken(huidig).some(function(x) {
+          if (slug(x.blok.naam) === z || (x.blok.aliassen || []).some(function(a) { return slug(a) === z; })) { bestaand = x.blok; oudeSectie = x.sectie; return true; }
+          return false;
+        });
+      });
+      if (!bestaand) {
+        if (r.vereistParameter || r.alleenBestaand) return;
+        var blok = normaliseerBlok({ naam: r.naam, basis: r.basis || r.basisNieuw, parameters: r.parameters || [], status: r.status || 'onbevestigd', bron: r.bron, notitie: r.notitie, aliassen: r.vorigeNamen });
+        if (blok) uit.push({ key: prefix + 'nieuw:' + blok.id, soort: 'nieuw', sectie: r.sectie, blok: blok, reden: r.reden || '' });
+        return;
+      }
+      if (r.vereistParameter && !vindParameter(bestaand, r.vereistParameter)) return;
+
+      var params = (bestaand.parameters || []).slice();
+      if (r.modus === 'vervang') {
+        params = (r.parameters || []).map(normaliseerParameter).filter(Boolean);
+      } else if (r.modus === 'samenvoegen') {
+        (r.parameters || []).map(normaliseerParameter).filter(Boolean).forEach(function(p) {
+          var i = params.findIndex(function(x) { return slug(x.naam) === slug(p.naam); });
+          if (i === -1) params.push(p);
+          else params[i] = Object.assign({}, p, params[i].symbol && !p.symbol ? { symbol: params[i].symbol } : {});
+        });
+      }
+      var hernoemd = slug(bestaand.naam) !== slug(r.naam);
+      var naarSectie = r.verplaats && oudeSectie !== String(r.sectie).toUpperCase() ? String(r.sectie).toUpperCase() : null;
+      var verschillen = paramVerschillen(bestaand.parameters, params);
+      if (!hernoemd && !naarSectie && !verschillen.length) return;
+
+      var nieuw = normaliseerBlok({
+        naam: r.naam, basis: r.basis || bestaand.basis, parameters: params,
+        status: r.modus === 'vervang' ? (r.status || 'onbevestigd') : (r.modus && r.status) || bestaand.status,
+        bron: r.modus ? r.bron : bestaand.bron, notitie: r.notitie || bestaand.notitie, uri: bestaand.uri,
+        aliassen: (bestaand.aliassen || []).concat(hernoemd ? [bestaand.naam] : [])
+      });
+      if (hernoemd) verschillen.unshift({ soort: 'hernoemd', parameter: 'naam', oud: bestaand.naam, nieuw: r.naam });
+      if (naarSectie) verschillen.unshift({ soort: 'verplaatst', parameter: 'sectie', oud: oudeSectie, nieuw: naarSectie });
+      uit.push({
+        key: prefix + 'gewijzigd:' + bestaand.id + ':' + slug(r.naam + (naarSectie || '') + formatParameters(params)),
+        soort: 'gewijzigd', sectie: naarSectie || oudeSectie, naarSectie: naarSectie, blok: nieuw, huidig: bestaand,
+        verschillen: verschillen, reden: r.reden || ''
+      });
+    });
+    (ref.verwijder || []).forEach(function(v) {
+      var b = vindBlok(huidig, v.naam);
+      if (!b) return;
+      var sectie = (alleBlokken(huidig).find(function(x) { return x.blok === b; }) || {}).sectie;
+      uit.push({ key: prefix + 'ontbreekt:' + b.id, soort: 'ontbreekt', sectie: sectie, blok: b, reden: v.reden || '' });
+    });
+    return uit;
   }
 
   // Leesbare lijst voor in een prompt.
@@ -418,7 +520,8 @@
       t += '\n--- ' + s.sectie + ' ---\n';
       (s.blokken || []).forEach(function(b) {
         t += b.naam + (b.basis ? ' (' + b.basis + ')' : '') + '\n';
-        t += '  Parameters: ' + formatParameters(b.parameters) + '\n';
+        t += '  Parameters: ' + (b.parameters && b.parameters.length ? formatParameters(b.parameters)
+          : 'nog niet bekend (alleen aan/uit; geef geen instellingen)') + '\n';
       });
     });
     return t;
@@ -451,7 +554,7 @@
     formatSpec: formatSpec, formatParameter: formatParameter, formatParameters: formatParameters,
     normaliseerParameter: normaliseerParameter, normaliseerBlok: normaliseerBlok, normaliseerCatalogus: normaliseerCatalogus,
     alleBlokken: alleBlokken, vindBlok: vindBlok, vindParameter: vindParameter, controleerWaarde: controleerWaarde,
-    paramVerschillen: paramVerschillen, vergelijk: vergelijk, pasToe: pasToe, promptTekst: promptTekst,
+    paramVerschillen: paramVerschillen, vergelijk: vergelijk, pasToe: pasToe, referentieVoorstellen: referentieVoorstellen, promptTekst: promptTekst,
     vergelijkVersie: vergelijkVersie, normaliseerLimieten: normaliseerLimieten, converteer: converteer
   };
 });
